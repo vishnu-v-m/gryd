@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -7,6 +6,7 @@ import 'dart:ui' show Rect;
 
 import 'package:gryd/core/image_engine/exif_helper.dart';
 import 'package:gryd/core/utils/coordinate_math.dart';
+import 'package:gryd/core/utils/platform_file_io.dart';
 import 'package:gryd/features/export/domain/export_config.dart';
 import 'package:gryd/features/workspace/domain/edit_state.dart';
 import 'package:gryd/features/workspace/domain/grid_config.dart';
@@ -119,6 +119,30 @@ abstract final class ImageExportService {
       referenceViewportSize: referenceViewportSize,
     );
 
+    if (!PlatformFileIo.supportsBackgroundIsolate) {
+      unawaited(
+        Future<void>.microtask(() async {
+          await _exportWorkerWithCallback(
+            payload,
+            (ExportProgress progress) {
+              if (!isCancelled && !controller.isClosed) {
+                controller.add(progress);
+                if (progress.stage == ExportStage.completed ||
+                    progress.stage == ExportStage.failed ||
+                    progress.stage == ExportStage.cancelled) {
+                  cleanup();
+                }
+              }
+            },
+          );
+        }),
+      );
+      return ExportTaskHandle(
+        progressStream: controller.stream,
+        cancel: cancel,
+      );
+    }
+
     Isolate.spawn(_exportWorker, payload).then(
       (spawned) {
         if (isCancelled) {
@@ -169,20 +193,46 @@ abstract final class ImageExportService {
     });
   }
 
-  static Future<void> _exportWorker(_ExportIsolatePayload payload) async {
+  static String _mimeTypeFor(ExportFormat format) => switch (format) {
+        ExportFormat.png => 'image/png',
+        ExportFormat.webpLossless => 'image/webp',
+        ExportFormat.bmp => 'image/bmp',
+        ExportFormat.jpeg => 'image/jpeg',
+      };
+
+  static Future<void> _exportWorker(_ExportIsolatePayload payload) =>
+      _exportWorkerWithCallback(
+        payload,
+        (progress) => _emit(
+          payload.sendPort,
+          progress.stage,
+          progress.fraction,
+          message: progress.message,
+          outputPath: progress.outputPath,
+          outputBytes: progress.outputBytes,
+          outputWidth: progress.outputWidth,
+          outputHeight: progress.outputHeight,
+          errorMessage: progress.errorMessage,
+        ),
+      );
+
+  static Future<void> _exportWorkerWithCallback(
+    _ExportIsolatePayload payload,
+    void Function(ExportProgress progress) emitProgress,
+  ) async {
     final port = payload.sendPort;
     try {
       final state = EditState.fromJson(payload.editStateJson);
       final format = ExportFormat.values[payload.formatIndex];
       final sourcePath = state.sourcePath;
       if (sourcePath == null) {
-        _emit(port, ExportStage.failed, 0, errorMessage: 'No source image');
+        emitProgress(const ExportProgress(stage: ExportStage.failed, errorMessage: 'No source image'));
         return;
       }
 
-      // 1. Decode original source file from disk.
-      _emit(port, ExportStage.decoding, 0.08, message: sourcePath);
-      final sourceBytes = await File(sourcePath).readAsBytes();
+      // 1. Decode original source file from disk or in-memory web store.
+      emitProgress(ExportProgress(stage: ExportStage.decoding, fraction: 0.08, message: sourcePath));
+      final sourceBytes = await PlatformFileIo.readAllBytes(sourcePath);
 
       var working = img.decodeImage(sourceBytes);
       if (working == null) {
@@ -314,20 +364,24 @@ abstract final class ImageExportService {
           ),
       };
 
-      // 7. Save output bytes directly to disk.
-      _emit(port, ExportStage.saving, 0.95);
-      final outFile = File(payload.outputPath);
-      await outFile.parent.create(recursive: true);
-      await outFile.writeAsBytes(encoded, flush: true);
+      // 7. Save output bytes directly to disk (or browser download on Web).
+      emitProgress(const ExportProgress(stage: ExportStage.saving, fraction: 0.95));
+      await PlatformFileIo.saveBytes(
+        path: payload.outputPath,
+        bytes: encoded,
+        mimeType: _mimeTypeFor(format),
+        fileName: payload.outputPath,
+      );
 
-      _emit(
-        port,
-        ExportStage.completed,
-        1.0,
-        outputPath: payload.outputPath,
-        outputBytes: encoded.length,
-        outputWidth: working.width,
-        outputHeight: working.height,
+      emitProgress(
+        ExportProgress(
+          stage: ExportStage.completed,
+          fraction: 1.0,
+          outputPath: payload.outputPath,
+          outputBytes: encoded.length,
+          outputWidth: working.width,
+          outputHeight: working.height,
+        ),
       );
     } catch (error) {
       _emit(
