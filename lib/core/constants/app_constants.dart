@@ -4,14 +4,18 @@ import 'package:material_ui/material_ui.dart';
 abstract final class AppConstants {
   static const String appName = 'Gryd';
   static const String appTagline = 'Offline-first reference grid studio';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
   static const String authorName = 'Vishnu Vijay';
   static const String githubHandle = '@vishnu-v-m';
   static const String githubProfileUrl = 'https://github.com/vishnu-v-m';
   static const String repositoryName = 'vishnu-v-m/gryd';
   static const String githubRepoUrl = 'https://github.com/vishnu-v-m/gryd';
+  static const String githubReleasesUrl =
+      'https://github.com/vishnu-v-m/gryd/releases';
   static const String githubIssuesUrl =
       'https://github.com/vishnu-v-m/gryd/issues';
+  static const String githubPrivacyPolicyUrl =
+      'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement';
   static const String repositoryDescription =
       'Fast, offline-first, privacy-first cross-platform reference grid studio for artists built with Flutter, Material 3, and Impeller.';
 

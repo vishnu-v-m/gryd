@@ -72,12 +72,18 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     );
   }
 
-  void _handleDrop(DropDoneDetails details) {
+  Future<void> _handleDrop(DropDoneDetails details) async {
     setState(() => _isDraggingOver = false);
     for (final file in details.files) {
-      if (FileAccessService.isSupportedImagePath(file.path)) {
-        ref.read(loadedImageProvider.notifier).openFile(file.path);
-        setState(() => _isCropMode = false);
+      final candidateName = file.name.isNotEmpty ? file.name : file.path;
+      if (FileAccessService.isSupportedImagePath(candidateName) ||
+          FileAccessService.isSupportedImagePath(file.path)) {
+        final resolvedPath = await FileAccessService.resolveXFilePath(file);
+        if (!mounted) return;
+        await ref.read(loadedImageProvider.notifier).openFile(resolvedPath);
+        if (mounted) {
+          setState(() => _isCropMode = false);
+        }
         return;
       }
     }

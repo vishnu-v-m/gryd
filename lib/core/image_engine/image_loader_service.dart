@@ -1,11 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:gryd/core/constants/app_constants.dart';
 import 'package:gryd/core/image_engine/image_header_reader.dart';
 import 'package:gryd/core/image_engine/lru_tile_cache.dart';
+import 'package:gryd/core/utils/platform_file_io.dart';
 import 'package:gryd/features/workspace/domain/source_metadata.dart';
 
 /// Loaded base preview texture paired with its header-only metadata.
@@ -38,17 +37,14 @@ class ImageLoaderService {
   ImageLoaderService({LruTileCache? tileCache})
       : tileCache = tileCache ??
             LruTileCache(
-              maxBytes: _isDesktopPlatform
+              maxBytes: PlatformFileIo.isDesktop
                   ? AppConstants.desktopTileCacheMaxBytes
                   : AppConstants.mobileTileCacheMaxBytes,
             );
 
   final LruTileCache tileCache;
 
-  static bool get _isDesktopPlatform =>
-      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
-
-  static int get maxPreviewTextureSize => _isDesktopPlatform
+  static int get maxPreviewTextureSize => PlatformFileIo.isDesktop
       ? AppConstants.desktopMaxTextureSize
       : AppConstants.mobileMaxTextureSize;
 
@@ -56,8 +52,7 @@ class ImageLoaderService {
   /// GPU-friendly downsampled base texture.
   Future<LoadedImageBundle> loadImage(String filePath) async {
     final metadata = await ImageHeaderReader.readFromFile(filePath);
-    final file = File(filePath);
-    final bytes = await file.readAsBytes();
+    final bytes = await PlatformFileIo.readAllBytes(filePath);
 
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     ui.Codec? codec;

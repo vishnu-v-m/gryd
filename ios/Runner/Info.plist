@@ -10,6 +10,8 @@
 	<string>Gryd</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Gryd needs permission to save exported reference grids to your Photos library.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Gryd needs permission to read photo metadata when opening reference images from your library.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

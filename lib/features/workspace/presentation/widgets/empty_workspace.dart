@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:gryd/core/constants/app_constants.dart';
 import 'package:gryd/core/theme/app_theme.dart';
 import 'package:gryd/core/utils/file_access_service.dart';
@@ -68,9 +70,11 @@ class EmptyWorkspace extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                isDesktop
-                    ? 'Drag and drop a JPEG, PNG, WebP, or BMP image onto the canvas, or browse from disk. Everything stays 100% offline.'
-                    : 'Open a photo or raw image file to overlay precision sketch grids. Zero ads, zero data collection, 100% offline.',
+                kIsWeb
+                    ? 'Drag and drop a JPEG, PNG, WebP, or BMP image onto the canvas, or browse from disk. Processing stays in your browser; hosted on GitHub Pages under GitHub\'s privacy policies.'
+                    : isDesktop
+                        ? 'Drag and drop a JPEG, PNG, WebP, or BMP image onto the canvas, or browse from disk. Everything stays 100% offline.'
+                        : 'Open a photo or raw image file to overlay precision sketch grids. Zero ads, zero data collection, 100% offline.',
                 style: textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -85,16 +89,16 @@ class EmptyWorkspace extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: onOpenGallery,
                     icon: Icon(
-                      isDesktop
+                      isDesktop || kIsWeb
                           ? Icons.folder_open_rounded
                           : Icons.photo_library_outlined,
                     ),
-                    label: Text(isDesktop ? 'Open Image' : 'Photo Picker'),
+                    label: Text(isDesktop || kIsWeb ? 'Open Image' : 'Photo Picker'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(148, 48),
                     ),
                   ),
-                  if (!isDesktop)
+                  if (!isDesktop && !kIsWeb)
                     OutlinedButton.icon(
                       onPressed: onOpenFiles,
                       icon: const Icon(Icons.folder_open_rounded),
@@ -105,6 +109,33 @@ class EmptyWorkspace extends StatelessWidget {
                     ),
                 ],
               ),
+              if (kIsWeb) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Want 100% offline use? Download Gryd from the releases page:',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(
+                      const ClipboardData(
+                        text: AppConstants.githubReleasesUrl,
+                      ),
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Releases link copied: ${AppConstants.githubReleasesUrl}'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.download_outlined, size: 16),
+                  label: const Text('Copy Releases Link'),
+                ),
+              ],
               if (isDesktop) ...[
                 const SizedBox(height: 20),
                 Text(

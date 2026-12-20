@@ -4,6 +4,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:gal/gal.dart';
 import 'package:gryd/core/constants/app_constants.dart';
+import 'package:gryd/core/image_engine/image_source_store.dart';
+import 'package:gryd/core/utils/platform_file_io.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -14,24 +16,34 @@ import 'package:path_provider/path_provider.dart';
 /// - Android Photo Picker (`image_picker`) & Storage Access Framework (`file_selector`)
 /// - iOS PHPicker (`image_picker`) & UIDocumentPicker (`file_selector`)
 /// - Desktop native Open/Save dialogs (`file_selector`)
+/// - Web browser file picker + in-memory store (`ImageSourceStore`)
 abstract final class FileAccessService {
   static final ImagePicker _imagePicker = ImagePicker();
 
-  static bool get isDesktop =>
-      !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+  static bool get isDesktop => PlatformFileIo.isDesktop;
 
-  static bool get isMobile =>
-      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  static bool get isMobile => PlatformFileIo.isMobile;
 
   static bool isSupportedImagePath(String filePath) {
     final ext = p.extension(filePath).toLowerCase().replaceFirst('.', '');
     return AppConstants.supportedExtensions.contains(ext);
   }
 
+  /// Registers a picked/dropped [XFile] on Web into [ImageSourceStore] and
+  /// returns its synthetic key, or returns [XFile.path] on native platforms.
+  static Future<String> resolveXFilePath(XFile file) async {
+    if (kIsWeb) {
+      final bytes = await file.readAsBytes();
+      final name = file.name.isNotEmpty ? file.name : 'image';
+      return ImageSourceStore.put(fileName: name, bytes: bytes);
+    }
+    return file.path;
+  }
+
   /// Opens a reference image via the system Photo Picker (mobile) or native
-  /// file dialog (desktop).
+  /// file dialog (desktop / web).
   static Future<String?> pickImageFromGallery() async {
-    if (isDesktop) return pickImageFromFiles();
+    if (isDesktop || kIsWeb) return pickImageFromFiles();
     final xfile = await _imagePicker.pickImage(
       source: ImageSource.gallery,
       requestFullMetadata: true,
@@ -47,7 +59,8 @@ abstract final class FileAccessService {
       extensions: AppConstants.supportedExtensions,
     );
     final file = await openFile(acceptedTypeGroups: [typeGroup]);
-    return file?.path;
+    if (file == null) return null;
+    return resolveXFilePath(file);
   }
 
   /// Prompts the user for an export output path (desktop Save dialog or
@@ -57,6 +70,10 @@ abstract final class FileAccessService {
     required String extension,
     bool preferGalleryTemp = false,
   }) async {
+    if (kIsWeb) {
+      return suggestedFileName;
+    }
+
     if (preferGalleryTemp && isMobile) {
       final dir = await getTemporaryDirectory();
       return p.join(dir.path, suggestedFileName);
@@ -87,6 +104,7 @@ abstract final class FileAccessService {
 
   /// Saves an exported image file into the system Photo Library / Gallery.
   static Future<void> saveToGallery(String filePath) async {
+    if (kIsWeb) return;
     await Gal.putImage(filePath, album: AppConstants.appName);
   }
 }

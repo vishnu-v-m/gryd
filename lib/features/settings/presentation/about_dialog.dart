@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:gryd/core/constants/app_constants.dart';
 import 'package:material_ui/material_ui.dart';
@@ -146,7 +147,9 @@ class AppAboutDialog extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Privacy-First & 100% Offline',
+                            kIsWeb
+                                ? 'In-Browser Processing & GitHub Pages'
+                                : 'Privacy-First & 100% Offline',
                             style: textTheme.labelLarge?.copyWith(
                               color: scheme.onSurface,
                               fontWeight: FontWeight.w600,
@@ -157,11 +160,54 @@ class AppAboutDialog extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Zero data collection, zero ads, and no network access. Links are copyable so the app never makes outbound connections.',
+                      kIsWeb
+                          ? 'Images are processed locally in your browser with no ads or app analytics. Since this web app is hosted on GitHub Pages, hosting follows GitHub\'s privacy policies. For a 100% offline experience, download the desktop or mobile app from the releases page: ${AppConstants.githubReleasesUrl}'
+                          : 'Zero data collection, zero ads, and no network access. Links are copyable so the app never makes outbound connections.',
                       style: textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
+                    if (kIsWeb) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          TextButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(
+                                const ClipboardData(
+                                  text: AppConstants.githubReleasesUrl,
+                                ),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Releases link copied'),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.download_outlined, size: 16),
+                            label: const Text('Copy Releases Link'),
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(
+                                const ClipboardData(
+                                  text: AppConstants.githubPrivacyPolicyUrl,
+                                ),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('GitHub Privacy Policy link copied'),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.policy_outlined, size: 16),
+                            label: const Text('Copy GitHub Privacy Link'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

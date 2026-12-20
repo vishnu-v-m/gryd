@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:gryd/core/image_engine/exif_helper.dart';
+import 'package:gryd/core/utils/platform_file_io.dart';
 import 'package:gryd/features/workspace/domain/source_metadata.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -13,29 +13,22 @@ abstract final class ImageHeaderReader {
 
   /// Parses header metadata for the file at [filePath].
   static Future<SourceMetadata> readFromFile(String filePath) async {
-    final file = File(filePath);
-    if (!await file.exists()) {
-      throw FileSystemException('Image file does not exist', filePath);
-    }
+    final headerResult = await PlatformFileIo.readHeader(
+      filePath,
+      maxBytes: _initialReadBytes,
+    );
+    final byteSize = headerResult.byteSize;
+    final fileName = headerResult.fileName;
 
-    final byteSize = await file.length();
-    final fileName = p.basename(filePath);
-    final raf = await file.open();
-    try {
-      final readLen = byteSize < _initialReadBytes ? byteSize : _initialReadBytes;
-      final header = await raf.read(readLen);
-      final parsed = parseHeaderBytes(
-        header,
-        byteSize: byteSize,
-        fileName: fileName,
-      );
-      if (parsed != null) return parsed;
-    } finally {
-      await raf.close();
-    }
+    final parsedHeader = parseHeaderBytes(
+      headerResult.bytes,
+      byteSize: byteSize,
+      fileName: fileName,
+    );
+    if (parsedHeader != null) return parsedHeader;
 
     // Fallback for JPEGs whose SOF marker sits past the first 128 KB (e.g., large ICC profile).
-    final bytes = await file.readAsBytes();
+    final bytes = await PlatformFileIo.readAllBytes(filePath);
     final parsed = parseHeaderBytes(
       bytes,
       byteSize: byteSize,
@@ -50,7 +43,7 @@ abstract final class ImageHeaderReader {
         return SourceMetadata(
           width: info.width,
           height: info.height,
-          format: p.extension(filePath).replaceFirst('.', '').toUpperCase(),
+          format: p.extension(fileName).replaceFirst('.', '').toUpperCase(),
           byteSize: byteSize,
           fileName: fileName,
         );
