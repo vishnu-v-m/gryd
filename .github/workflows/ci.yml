@@ -190,14 +190,14 @@ jobs:
           path: web-gryd-*.zip
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
         with:
           path: build/web
 
   deploy_pages:
     name: Deploy to GitHub Pages
     needs: build_web
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

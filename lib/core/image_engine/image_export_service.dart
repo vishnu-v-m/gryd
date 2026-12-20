@@ -33,7 +33,7 @@ class _ExportIsolatePayload {
     required this.referenceViewportSize,
   });
 
-  final SendPort sendPort;
+  final SendPort? sendPort;
   final Map<String, dynamic> editStateJson;
   final String outputPath;
   final int formatIndex;
@@ -57,9 +57,67 @@ abstract final class ImageExportService {
     double referenceViewportSize = 800.0,
   }) {
     final controller = StreamController<ExportProgress>.broadcast();
+    var isCancelled = false;
+
+    if (!PlatformFileIo.supportsBackgroundIsolate) {
+      final payload = _ExportIsolatePayload(
+        sendPort: null,
+        editStateJson: editState.toJson(),
+        outputPath: outputPath,
+        formatIndex: config.format.index,
+        jpegQuality: config.jpegQuality,
+        includeGrid: config.includeGrid,
+        includeLabels: config.includeLabels,
+        referenceViewportSize: referenceViewportSize,
+      );
+
+      void cleanupWeb() {
+        if (!controller.isClosed) {
+          controller.close();
+        }
+      }
+
+      void cancelWeb() {
+        if (isCancelled) return;
+        isCancelled = true;
+        if (!controller.isClosed) {
+          controller.add(
+            const ExportProgress(
+              stage: ExportStage.cancelled,
+              fraction: 0.0,
+              message: 'Cancelled by user',
+            ),
+          );
+        }
+        cleanupWeb();
+      }
+
+      unawaited(
+        Future<void>.microtask(() async {
+          await _exportWorkerWithCallback(
+            payload,
+            (ExportProgress progress) {
+              if (!isCancelled && !controller.isClosed) {
+                controller.add(progress);
+                if (progress.stage == ExportStage.completed ||
+                    progress.stage == ExportStage.failed ||
+                    progress.stage == ExportStage.cancelled) {
+                  cleanupWeb();
+                }
+              }
+            },
+          );
+        }),
+      );
+
+      return ExportTaskHandle(
+        progressStream: controller.stream,
+        cancel: cancelWeb,
+      );
+    }
+
     final receivePort = ReceivePort();
     Isolate? isolate;
-    var isCancelled = false;
 
     void cleanup() {
       receivePort.close();
@@ -119,30 +177,6 @@ abstract final class ImageExportService {
       referenceViewportSize: referenceViewportSize,
     );
 
-    if (!PlatformFileIo.supportsBackgroundIsolate) {
-      unawaited(
-        Future<void>.microtask(() async {
-          await _exportWorkerWithCallback(
-            payload,
-            (ExportProgress progress) {
-              if (!isCancelled && !controller.isClosed) {
-                controller.add(progress);
-                if (progress.stage == ExportStage.completed ||
-                    progress.stage == ExportStage.failed ||
-                    progress.stage == ExportStage.cancelled) {
-                  cleanup();
-                }
-              }
-            },
-          );
-        }),
-      );
-      return ExportTaskHandle(
-        progressStream: controller.stream,
-        cancel: cancel,
-      );
-    }
-
     Isolate.spawn(_exportWorker, payload).then(
       (spawned) {
         if (isCancelled) {
@@ -171,7 +205,7 @@ abstract final class ImageExportService {
   }
 
   static void _emit(
-    SendPort port,
+    SendPort? port,
     ExportStage stage,
     double fraction, {
     String? message,
@@ -181,6 +215,7 @@ abstract final class ImageExportService {
     int? outputHeight,
     String? errorMessage,
   }) {
+    if (port == null) return;
     port.send(<String, dynamic>{
       'stage': stage.index,
       'fraction': fraction,
