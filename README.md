@@ -164,3 +164,15 @@ CI builds for Android, Windows, Linux, macOS, and iOS (plus automated zero-netwo
 Found a bug or have a feature idea? Open an issue on GitHub:
 
 - **Issues:** [https://github.com/vishnu-v-m/gryd/issues](https://github.com/vishnu-v-m/gryd/issues)
+
+---
+
+## Disclaimer
+
+This application was **built with AI**.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE) © 2026 Vishnu Vijay.
