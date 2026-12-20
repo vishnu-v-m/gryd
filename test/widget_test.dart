@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gryd/app.dart';
+import 'package:gryd/core/constants/app_constants.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -29,7 +30,7 @@ void main() {
     expect(find.text('Dynamic Color'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
 
-    await tester.tap(find.text('Gryd v1.0.0'));
+    await tester.tap(find.text('${AppConstants.appName} v${AppConstants.appVersion}'));
     await tester.pumpAndSettle();
 
     expect(find.text('https://github.com/vishnu-v-m'), findsOneWidget);
