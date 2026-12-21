@@ -50,5 +50,8 @@ Future<void> saveOutputBytes({
   web.document.body?.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  web.URL.revokeObjectURL(url);
+  // Defer revocation so Safari/Firefox finish starting large blob downloads.
+  Future<void>.delayed(const Duration(seconds: 5), () {
+    web.URL.revokeObjectURL(url);
+  });
 }

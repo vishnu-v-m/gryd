@@ -7,6 +7,7 @@ import 'dart:ui' show Rect;
 import 'package:gryd/core/image_engine/exif_helper.dart';
 import 'package:gryd/core/utils/coordinate_math.dart';
 import 'package:gryd/core/utils/platform_file_io.dart';
+import 'package:gryd/core/utils/web_export_worker.dart';
 import 'package:gryd/features/export/domain/export_config.dart';
 import 'package:gryd/features/workspace/domain/edit_state.dart';
 import 'package:gryd/features/workspace/domain/grid_config.dart';
@@ -71,15 +72,29 @@ abstract final class ImageExportService {
         referenceViewportSize: referenceViewportSize,
       );
 
+      void Function()? cancelWorker;
+
       void cleanupWeb() {
+        cancelWorker = null;
         if (!controller.isClosed) {
           controller.close();
+        }
+      }
+
+      void emitWebProgress(ExportProgress progress) {
+        if (isCancelled || controller.isClosed) return;
+        controller.add(progress);
+        if (progress.stage == ExportStage.completed ||
+            progress.stage == ExportStage.failed ||
+            progress.stage == ExportStage.cancelled) {
+          cleanupWeb();
         }
       }
 
       void cancelWeb() {
         if (isCancelled) return;
         isCancelled = true;
+        cancelWorker?.call();
         if (!controller.isClosed) {
           controller.add(
             const ExportProgress(
@@ -92,23 +107,46 @@ abstract final class ImageExportService {
         cleanupWeb();
       }
 
-      unawaited(
-        Future<void>.microtask(() async {
-          await _exportWorkerWithCallback(
-            payload,
-            (ExportProgress progress) {
-              if (!isCancelled && !controller.isClosed) {
-                controller.add(progress);
-                if (progress.stage == ExportStage.completed ||
-                    progress.stage == ExportStage.failed ||
-                    progress.stage == ExportStage.cancelled) {
-                  cleanupWeb();
-                }
+      void runDartFallback() {
+        unawaited(
+          Future<void>.microtask(() async {
+            await _exportWorkerWithCallback(
+              payload,
+              emitWebProgress,
+              isCancelled: () => isCancelled,
+              yieldToEventLoop: true,
+            );
+          }),
+        );
+      }
+
+      // Use a dedicated Web Worker (OffscreenCanvas + createImageBitmap) for
+      // lossless PNG and high-quality JPEG so the browser UI thread never hangs.
+      final useWebWorker = WebExportWorker.isSupported &&
+          editState.sourcePath != null &&
+          (config.format == ExportFormat.png ||
+              config.format == ExportFormat.jpeg);
+
+      if (useWebWorker) {
+        unawaited(
+          _startWebWorkerExport(
+            editState: editState,
+            config: config,
+            outputPath: outputPath,
+            referenceViewportSize: referenceViewportSize,
+            isCancelled: () => isCancelled,
+            onCancelHandle: (fn) => cancelWorker = fn,
+            onProgress: emitWebProgress,
+            onFallback: (_) {
+              if (!isCancelled) {
+                runDartFallback();
               }
             },
-          );
-        }),
-      );
+          ),
+        );
+      } else {
+        runDartFallback();
+      }
 
       return ExportTaskHandle(
         progressStream: controller.stream,
@@ -251,34 +289,147 @@ abstract final class ImageExportService {
         ),
       );
 
+  static Future<void> _startWebWorkerExport({
+    required EditState editState,
+    required ExportConfig config,
+    required String outputPath,
+    required double referenceViewportSize,
+    required bool Function() isCancelled,
+    required void Function(void Function() cancelFn) onCancelHandle,
+    required void Function(ExportProgress progress) onProgress,
+    required void Function(String reason) onFallback,
+  }) async {
+    try {
+      final sourcePath = editState.sourcePath;
+      if (sourcePath == null) {
+        onProgress(
+          const ExportProgress(
+            stage: ExportStage.failed,
+            errorMessage: 'No source image',
+          ),
+        );
+        return;
+      }
+
+      onProgress(
+        ExportProgress(
+          stage: ExportStage.decoding,
+          fraction: 0.05,
+          message: outputPath,
+        ),
+      );
+      final sourceBytes = await PlatformFileIo.readAllBytes(sourcePath);
+      if (isCancelled()) return;
+
+      final target = editState.outputPixelSize;
+      final outW = math.max(1, target.width);
+      final outH = math.max(1, target.height);
+      final aspect = outW / outH;
+      final grid = editState.gridConfig;
+      final cols = grid.majorCountX.clamp(1, 100);
+      final rows = grid.divisionMode == GridDivisionMode.squareCells
+          ? CoordinateMath.squareRowsForColumns(
+              columns: cols,
+              aspectRatio: aspect,
+            )
+          : grid.majorCountY.clamp(1, 100);
+      final drawGrid = config.includeGrid && grid.enabled;
+
+      final cancelFn = WebExportWorker.run(
+        job: WebExportWorkerJob(
+          sourceBytes: sourceBytes,
+          outputPath: outputPath,
+          outputMimeType: _mimeTypeFor(config.format),
+          formatLabel: config.format.label,
+          jpegQuality: config.jpegQuality.clamp(50, 100),
+          rotationDegrees:
+              CoordinateMath.normalizeDegrees(editState.rotationDegrees),
+          cropLeft: editState.cropRect.left,
+          cropTop: editState.cropRect.top,
+          cropRight: editState.cropRect.right,
+          cropBottom: editState.cropRect.bottom,
+          isOriginalPaper: editState.targetPaperSize.isOriginal,
+          targetWidth: outW,
+          targetHeight: outH,
+          fitMode: editState.targetPaperSize.fitMode.name,
+          isBlackAndWhite: editState.isBlackAndWhite,
+          drawGrid: drawGrid,
+          includeLabels: config.includeLabels && grid.showGridLabels,
+          cols: cols,
+          rows: rows,
+          majorColorValue: grid.majorColorValue,
+          majorOpacity: grid.majorOpacity,
+          majorThickness: grid.majorThickness,
+          subGridEnabled: grid.subGridEnabled,
+          subGridDivisions: grid.subGridDivisions,
+          subColorValue: grid.subColorValue,
+          subOpacity: grid.subOpacity,
+          subThickness: grid.subThickness,
+          strokeModeIsImageSpace: grid.strokeMode == GridStrokeMode.imageSpace,
+          showDiagonals: grid.showDiagonals,
+          referenceViewportSize: referenceViewportSize,
+        ),
+        onProgress: onProgress,
+        onFallback: onFallback,
+      );
+      onCancelHandle(cancelFn);
+    } catch (e) {
+      if (!isCancelled()) {
+        onFallback(e.toString());
+      }
+    }
+  }
+
   static Future<void> _exportWorkerWithCallback(
     _ExportIsolatePayload payload,
-    void Function(ExportProgress progress) emitProgress,
-  ) async {
-    final port = payload.sendPort;
+    void Function(ExportProgress progress) emitProgress, {
+    bool Function()? isCancelled,
+    bool yieldToEventLoop = false,
+  }) async {
+    Future<void> yieldFrame() async {
+      if (yieldToEventLoop) {
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+      }
+    }
+
     try {
       final state = EditState.fromJson(payload.editStateJson);
       final format = ExportFormat.values[payload.formatIndex];
       final sourcePath = state.sourcePath;
       if (sourcePath == null) {
-        emitProgress(const ExportProgress(stage: ExportStage.failed, errorMessage: 'No source image'));
+        emitProgress(
+          const ExportProgress(
+            stage: ExportStage.failed,
+            errorMessage: 'No source image',
+          ),
+        );
         return;
       }
 
       // 1. Decode original source file from disk or in-memory web store.
-      emitProgress(ExportProgress(stage: ExportStage.decoding, fraction: 0.08, message: sourcePath));
+      emitProgress(
+        ExportProgress(
+          stage: ExportStage.decoding,
+          fraction: 0.08,
+          message: sourcePath,
+        ),
+      );
+      await yieldFrame();
+      if (isCancelled?.call() ?? false) return;
+
       final sourceBytes = await PlatformFileIo.readAllBytes(sourcePath);
 
       var working = img.decodeImage(sourceBytes);
       if (working == null) {
-        _emit(
-          port,
-          ExportStage.failed,
-          0,
-          errorMessage: 'Failed to decode original image file.',
+        emitProgress(
+          const ExportProgress(
+            stage: ExportStage.failed,
+            errorMessage: 'Failed to decode original image file.',
+          ),
         );
         return;
       }
+      if (isCancelled?.call() ?? false) return;
 
       // Detect transparency once and avoid redundant 3ch->4ch->3ch full-image
       // buffer copies on opaque photos.
@@ -303,7 +454,15 @@ abstract final class ImageExportService {
       // into the decoded pixels and clears `exif.imageIfd.orientation`, so
       // calling `applyExifOrientation` manually from header metadata would
       // double-rotate photos. `bakeOrientation` only acts if still unbaked.
-      _emit(port, ExportStage.transforming, 0.28);
+      emitProgress(
+        const ExportProgress(
+          stage: ExportStage.transforming,
+          fraction: 0.28,
+        ),
+      );
+      await yieldFrame();
+      if (isCancelled?.call() ?? false) return;
+
       working = img.bakeOrientation(working);
       working.exif.imageIfd.orientation = null;
 
@@ -337,12 +496,16 @@ abstract final class ImageExportService {
       );
       if (!state.targetPaperSize.isOriginal &&
           (target.width != working.width || target.height != working.height)) {
-        _emit(
-          port,
-          ExportStage.resizing,
-          0.48,
-          message: '${target.width} × ${target.height} px',
+        emitProgress(
+          ExportProgress(
+            stage: ExportStage.resizing,
+            fraction: 0.48,
+            message: '${target.width} × ${target.height} px',
+          ),
         );
+        await yieldFrame();
+        if (isCancelled?.call() ?? false) return;
+
         working = _applyFitResize(
           source: working,
           targetWidth: target.width,
@@ -359,7 +522,15 @@ abstract final class ImageExportService {
           (!gridDrawn || _isMonochromeGrid(state.gridConfig));
 
       if (state.isBlackAndWhite) {
-        _emit(port, ExportStage.grayscale, 0.62);
+        emitProgress(
+          const ExportProgress(
+            stage: ExportStage.grayscale,
+            fraction: 0.62,
+          ),
+        );
+        await yieldFrame();
+        if (isCancelled?.call() ?? false) return;
+
         ExifHelper.applyBt709GrayscaleInPlace(working);
         if (format == ExportFormat.png && isGrayscaleOutput && !keepAlpha) {
           working = working.convert(numChannels: 1);
@@ -369,7 +540,15 @@ abstract final class ImageExportService {
       // 5. Rasterize precision vector grid, sub-grid, and coordinate labels
       //    using fast axis-aligned integer span blending.
       if (gridDrawn) {
-        _emit(port, ExportStage.drawingGrid, 0.74);
+        emitProgress(
+          const ExportProgress(
+            stage: ExportStage.drawingGrid,
+            fraction: 0.74,
+          ),
+        );
+        await yieldFrame();
+        if (isCancelled?.call() ?? false) return;
+
         _drawGridOnImage(
           canvas: working,
           config: state.gridConfig,
@@ -380,7 +559,16 @@ abstract final class ImageExportService {
 
       // 6. Encode using benchmark-verified speed/size sweet spots (100% lossless
       //    for PNG & WebP Lossless; 2x faster & smaller PNG than Paeth L9).
-      _emit(port, ExportStage.encoding, 0.86, message: format.label);
+      emitProgress(
+        ExportProgress(
+          stage: ExportStage.encoding,
+          fraction: 0.86,
+          message: format.label,
+        ),
+      );
+      await yieldFrame();
+      if (isCancelled?.call() ?? false) return;
+
       final Uint8List encoded = switch (format) {
         ExportFormat.png => img.encodePng(
             working,
@@ -398,9 +586,16 @@ abstract final class ImageExportService {
             quality: payload.jpegQuality.clamp(50, 100),
           ),
       };
+      if (isCancelled?.call() ?? false) return;
 
       // 7. Save output bytes directly to disk (or browser download on Web).
-      emitProgress(const ExportProgress(stage: ExportStage.saving, fraction: 0.95));
+      emitProgress(
+        const ExportProgress(
+          stage: ExportStage.saving,
+          fraction: 0.95,
+        ),
+      );
+      await yieldFrame();
       await PlatformFileIo.saveBytes(
         path: payload.outputPath,
         bytes: encoded,
@@ -419,11 +614,12 @@ abstract final class ImageExportService {
         ),
       );
     } catch (error) {
-      _emit(
-        port,
-        ExportStage.failed,
-        0.0,
-        errorMessage: error.toString(),
+      emitProgress(
+        ExportProgress(
+          stage: ExportStage.failed,
+          fraction: 0.0,
+          errorMessage: error.toString(),
+        ),
       );
     }
   }
