@@ -33,4 +33,16 @@ abstract final class PlatformFileIo {
         mimeType: mimeType,
         fileName: fileName,
       );
+
+  static Future<String?> saveThumbnail({
+    required String id,
+    required Uint8List bytes,
+  }) =>
+      impl.saveThumbnailBytes(id: id, bytes: bytes);
+
+  static Future<Uint8List?> readThumbnail(String? path) =>
+      impl.readThumbnailBytes(path);
+
+  static Future<void> deleteThumbnail(String? path) =>
+      impl.deleteThumbnailFile(path);
 }

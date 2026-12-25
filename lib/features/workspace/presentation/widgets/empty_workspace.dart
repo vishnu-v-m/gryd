@@ -16,6 +16,7 @@ class EmptyWorkspace extends StatelessWidget {
     this.recentFiles = const [],
     this.onOpenRecent,
     this.onRemoveRecent,
+    this.onOpenFavorites,
   });
 
   final VoidCallback onOpenGallery;
@@ -24,6 +25,7 @@ class EmptyWorkspace extends StatelessWidget {
   final List<RecentFileEntry> recentFiles;
   final ValueChanged<RecentFileEntry>? onOpenRecent;
   final ValueChanged<RecentFileEntry>? onRemoveRecent;
+  final VoidCallback? onOpenFavorites;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +112,15 @@ class EmptyWorkspace extends StatelessWidget {
                       onPressed: onOpenFiles,
                       icon: const Icon(Icons.folder_open_rounded),
                       label: const Text('Browse Files'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(148, 48),
+                      ),
+                    ),
+                  if (!kIsWeb && onOpenFavorites != null)
+                    OutlinedButton.icon(
+                      onPressed: onOpenFavorites,
+                      icon: const Icon(Icons.favorite_outline_rounded),
+                      label: const Text('Favourites'),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(148, 48),
                       ),

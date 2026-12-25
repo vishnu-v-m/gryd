@@ -2,8 +2,10 @@
 
 **Offline-first, privacy-first reference grid studio for artists.**
 
-Gryd is a fast cross-platform Flutter app powered by **Material 3** and **Impeller** for **Android, iOS, Windows, Linux, and macOS**. Load reference photos of any size, make non-destructive adjustments (crop, rotate, paper-size scaling, black & white value view), overlay razor-sharp primary and precision sub-grids (5×5 or 10×10), and export at full lossless quality directly from the original image file.
+Gryd is a fast cross-platform Flutter app powered by **Material 3** and **Impeller** for **Android, iOS, Windows, Linux, macOS, and Web**. Load reference photos of any size, make non-destructive adjustments (crop, rotate, paper-size scaling, black & white value view), overlay razor-sharp primary and precision sub-grids (5×5 or 10×10), and export at full lossless quality directly from the original image file.
 
+> **Web App (GitHub Pages):** [vishnu-v-m.github.io/gryd](https://vishnu-v-m.github.io/gryd/) *(download a native release for 100% offline use)*
+> **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 > **Repository:** [github.com/vishnu-v-m/gryd](https://github.com/vishnu-v-m/gryd)
 > **Issues & Feature Requests:** [github.com/vishnu-v-m/gryd/issues](https://github.com/vishnu-v-m/gryd/issues)
 > **Author:** [Vishnu Vijay (@vishnu-v-m)](https://github.com/vishnu-v-m)
@@ -14,7 +16,7 @@ Gryd is a fast cross-platform Flutter app powered by **Material 3** and **Impell
 
 - **Zero Data Collection:** No analytics, telemetry, crash reporting SDKs, user accounts, or remote API calls.
 - **Zero Ads:** No ad SDKs, banners, interstitials, or tracking identifiers.
-- **100% Offline:** No `android.permission.INTERNET` and no broad `READ_MEDIA_IMAGES` permission in `AndroidManifest.xml`. Uses system Photo Picker, Storage Access Framework (SAF), PHPicker, and native desktop Open/Save dialogs. No CDN font fetching (`assets/fonts/` is reserved for locally bundled fonts).
+- **100% Offline (Native Apps):** No `android.permission.INTERNET` and no broad `READ_MEDIA_IMAGES` permission in `AndroidManifest.xml`. Uses system Photo Picker, Storage Access Framework (SAF), PHPicker, and native desktop Open/Save dialogs. No CDN font fetching (`assets/fonts/` is reserved for locally bundled fonts). The Web app processes images strictly in-browser and is hosted on GitHub Pages under GitHub's privacy policies.
 - **Non-Destructive Editing:** Source image bytes are never modified. Every adjustment lives in an immutable `EditState` snapshot with Undo/Redo history.
 - **Never Screenshots the Viewport:** Export runs in a background Dart `Isolate`, reads the original source image directly from disk, applies EXIF/rotation/crop/resize/B&W, draws crisp vector grid lines scaled to the target output dimensions, and encodes losslessly.
 
@@ -52,6 +54,16 @@ Gryd is a fast cross-platform Flutter app powered by **Material 3** and **Impell
   - Drops redundant alpha channels on opaque images (and encodes 1-channel grayscale when B&W with monochrome/no grid lines) with fast byte-buffer axis-aligned line blending.
   - Idempotent EXIF orientation baking (prevents double-rotation of phone photos).
   - Live progress updates and cancellation, plus optional save to Photos/Gallery on mobile (`gal`).
+  - **Web Export Offloading:** Uses a dedicated browser Web Worker (`web/export_worker.js`) with `createImageBitmap` and `OffscreenCanvas` for non-blocking PNG/JPEG export with live progress updates (with event-loop-yielding Dart fallback for BMP / WebP Lossless).
+- **Favourites (Native Platforms):**
+  - Mark any opened photo as a favourite with the pastel heart icon in the top toolbar.
+  - Lightweight PNG thumbnails (max 320 px) are cached locally in app storage for fast browsing.
+  - Browse favourites from the **Homepage** or **Open** menu with a **Grid / List view** toggle.
+  - Tapping a favourite checks if it still exists on disk and prompts to keep or remove missing entries.
+  - Manage favourites from **Settings → Manage Favourites** with multi-select removal (automatically cleaning up cached thumbnails).
+- **Recent Files (Native Platforms):**
+  - Stores up to **5** recently opened images locally via `SharedPreferences`.
+  - Displayed on the homepage empty workspace for quick reopening, with missing-file prompts, long-press individual removal, and **Clear Recent Files** in Settings.
 
 ---
 
@@ -107,10 +119,14 @@ lib/
     │   ├── application/             # Riverpod notifiers (Undo/Redo, active image bundle)
     │   └── presentation/            # Adaptive workspace, GPU canvas, GridPainter, inspector & sheets
     ├── crop_rotate/                 # Aspect-ratio lock state, interactive crop overlay & rotation controls
-    ├── export/                      # Export config, isolate progress notifier, export dialog
+    ├── export/                      # Export config, isolate/worker progress notifier, export dialog
+    ├── favorites/                   # FavoriteEntry, thumbnail cache helper, list/grid FavoritesScreen
+    ├── recent_files/                # RecentFileEntry & persisted 5-item RecentFilesNotifier
     └── settings/                    # Persisted settings, Settings dialog & About dialog
 assets/
 └── fonts/                           # Local font drop-in directory (no CDN fetching)
+web/
+└── export_worker.js                 # Dedicated Web Worker for non-blocking PNG/JPEG export
 ```
 
 ---
@@ -153,9 +169,10 @@ flutter run -d android
 flutter build windows --release
 flutter build appbundle --release
 flutter build apk --release
+flutter build web --release --base-href "/gryd/"
 ```
 
-CI builds for Android, Windows, Linux, macOS, and iOS (plus automated zero-network / zero-ads manifest checks) are configured in [.github/workflows/ci.yml](.github/workflows/ci.yml).
+CI builds for Android, Windows (zip + Inno Setup `.exe`), Linux, macOS, iOS, and Web (deployed to GitHub Pages) — plus automated zero-network / zero-ads manifest checks and `{os}-gryd-{version}` release asset publishing — are configured in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ---
 

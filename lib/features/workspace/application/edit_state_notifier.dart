@@ -41,6 +41,17 @@ class EditStateNotifier extends Notifier<EditHistoryState> {
 
   EditState get _current => state.current;
 
+  /// Clears the currently loaded image and resets editing state to defaults.
+  void clearImage() {
+    final defaults = ref.read(settingsProvider);
+    state = EditHistoryState(
+      current: EditState(
+        gridConfig: defaults.defaultGridConfig,
+        keepScreenAwake: defaults.defaultKeepScreenAwake,
+      ),
+    );
+  }
+
   void _commit(EditState next, {bool recordHistory = true}) {
     if (next == _current) return;
     if (!recordHistory) {

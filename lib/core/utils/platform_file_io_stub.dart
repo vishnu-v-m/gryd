@@ -22,3 +22,13 @@ Future<void> saveOutputBytes({
   required String fileName,
 }) =>
     throw UnsupportedError('PlatformFileIo not supported on this platform');
+
+Future<String?> saveThumbnailBytes({
+  required String id,
+  required Uint8List bytes,
+}) async =>
+    null;
+
+Future<Uint8List?> readThumbnailBytes(String? path) async => null;
+
+Future<void> deleteThumbnailFile(String? path) async {}

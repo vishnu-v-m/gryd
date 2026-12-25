@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gryd/core/constants/app_constants.dart';
+import 'package:gryd/features/favorites/application/favorites_notifier.dart';
+import 'package:gryd/features/favorites/presentation/favorites_screen.dart';
 import 'package:gryd/features/recent_files/application/recent_files_notifier.dart';
 import 'package:gryd/features/settings/application/settings_notifier.dart';
 import 'package:gryd/features/settings/domain/app_settings.dart';
@@ -24,6 +27,7 @@ class SettingsDialog extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final recentFiles = ref.watch(recentFilesProvider);
+    final favorites = ref.watch(favoritesProvider);
     final currentGrid = ref.watch(editStateProvider).current.gridConfig;
     final scheme = Theme.of(context).colorScheme;
 
@@ -115,6 +119,18 @@ class SettingsDialog extends ConsumerWidget {
                       : 'Clear Recent Files (${recentFiles.length})',
                 ),
               ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => FavoritesScreen.openManager(context),
+                  icon: const Icon(Icons.favorite_outline_rounded, size: 18),
+                  label: Text(
+                    favorites.isEmpty
+                        ? 'Manage Favourites'
+                        : 'Manage Favourites (${favorites.length})',
+                  ),
+                ),
+              ],
               const Divider(height: 24),
               Text(
                 'About',

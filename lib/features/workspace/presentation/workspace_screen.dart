@@ -1,4 +1,5 @@
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gryd/core/constants/app_constants.dart';
@@ -7,6 +8,8 @@ import 'package:gryd/core/utils/platform_file_io.dart';
 import 'package:gryd/features/crop_rotate/application/crop_settings_provider.dart';
 import 'package:gryd/features/crop_rotate/presentation/crop_rotate_controls.dart';
 import 'package:gryd/features/export/presentation/export_dialog.dart';
+import 'package:gryd/features/favorites/application/favorites_notifier.dart';
+import 'package:gryd/features/favorites/presentation/favorites_screen.dart';
 import 'package:gryd/features/recent_files/application/recent_files_notifier.dart';
 import 'package:gryd/features/recent_files/domain/recent_file_entry.dart';
 import 'package:gryd/features/settings/presentation/settings_dialog.dart';
@@ -64,6 +67,46 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       await ref.read(loadedImageProvider.notifier).openFile(path);
       setState(() => _isCropMode = false);
     }
+  }
+
+  Future<void> _openFavorites() async {
+    final path = await FavoritesScreen.pickFavorite(context);
+    if (path != null && mounted) {
+      await ref.read(loadedImageProvider.notifier).openFile(path);
+      if (mounted) {
+        setState(() => _isCropMode = false);
+      }
+    }
+  }
+
+  Future<void> _toggleCurrentFavorite() async {
+    final bundle = ref.read(loadedImageProvider).bundle;
+    if (bundle == null) return;
+    final added = await ref.read(favoritesProvider.notifier).toggleFavorite(
+          path: bundle.sourcePath,
+          fileName: bundle.metadata.fileName ?? bundle.sourcePath,
+          previewImage: bundle.previewImage,
+          width: bundle.metadata.width,
+          height: bundle.metadata.height,
+          format: bundle.metadata.format,
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          added ? 'Added to favourites' : 'Removed from favourites',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _closeImage() {
+    ref.read(loadedImageProvider.notifier).closeImage();
+    setState(() {
+      _isCropMode = false;
+      _isFullscreen = false;
+    });
   }
 
   Future<void> _openRecent(RecentFileEntry entry) async {
@@ -320,6 +363,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
               recentFiles: ref.watch(recentFilesProvider),
               onOpenRecent: _openRecent,
               onRemoveRecent: _confirmRemoveRecent,
+              onOpenFavorites: _openFavorites,
             )
           else
             CanvasViewport(
@@ -414,16 +458,99 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         appBar: _isFullscreen
             ? null
             : AppBar(
+                leading: hasImage
+                    ? IconButton(
+                        tooltip: 'Close photo',
+                        onPressed: _closeImage,
+                        icon: const Icon(Icons.close_rounded),
+                      )
+                    : null,
                 title: Text(
                   edit.sourceMetadata?.fileName ?? AppConstants.appName,
                   overflow: TextOverflow.ellipsis,
                 ),
                 actions: [
-                  IconButton(
-                    tooltip: 'Open image (Ctrl+O)',
-                    onPressed: _openGallery,
-                    icon: const Icon(Icons.folder_open_rounded),
-                  ),
+                  if (kIsWeb)
+                    IconButton(
+                      tooltip: 'Open image (Ctrl+O)',
+                      onPressed: _openGallery,
+                      icon: const Icon(Icons.folder_open_rounded),
+                    )
+                  else
+                    PopupMenuButton<String>(
+                      tooltip: 'Open image (Ctrl+O)',
+                      icon: const Icon(Icons.folder_open_rounded),
+                      onSelected: (value) {
+                        if (value == 'open') {
+                          _openGallery();
+                        } else if (value == 'browse') {
+                          _openFiles();
+                        } else if (value == 'favorites') {
+                          _openFavorites();
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: 'open',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              FileAccessService.isDesktop
+                                  ? Icons.folder_open_rounded
+                                  : Icons.photo_library_outlined,
+                            ),
+                            title: Text(
+                              FileAccessService.isDesktop
+                                  ? 'Open Image'
+                                  : 'Photo Picker',
+                            ),
+                          ),
+                        ),
+                        if (FileAccessService.isMobile)
+                          const PopupMenuItem(
+                            value: 'browse',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.folder_open_rounded),
+                              title: Text('Browse Files'),
+                            ),
+                          ),
+                        const PopupMenuItem(
+                          value: 'favorites',
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.favorite_outline_rounded),
+                            title: Text('Favourites'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (hasImage && !kIsWeb) ...[
+                    Builder(
+                      builder: (context) {
+                        final isFav = ref
+                            .watch(favoritesProvider)
+                            .any((e) => e.path == loaded.bundle!.sourcePath);
+                        final isDark =
+                            Theme.of(context).brightness == Brightness.dark;
+                        final pastelHeart = isDark
+                            ? const Color(0xFFF2A6B3)
+                            : const Color(0xFFE07A8D);
+                        return IconButton(
+                          tooltip: isFav
+                              ? 'Remove from favourites'
+                              : 'Add to favourites',
+                          onPressed: _toggleCurrentFavorite,
+                          icon: Icon(
+                            isFav
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: isFav ? pastelHeart : null,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                   IconButton(
                     tooltip: 'Undo (Ctrl+Z)',
                     onPressed: history.canUndo ? notifier.undo : null,

@@ -79,6 +79,20 @@ class LoadedImageNotifier extends Notifier<LoadedImageState> {
     }
   }
 
+  /// Closes the currently loaded image, disposes its GPU texture, evicts its
+  /// cached tiles, and resets the workspace to the default landing screen.
+  void closeImage() {
+    final loader = ref.read(imageLoaderServiceProvider);
+    final previous = _activeBundle;
+    _activeBundle = null;
+    if (previous != null) {
+      loader.tileCache.evictSource(previous.sourcePath);
+      previous.dispose();
+    }
+    state = const LoadedImageState();
+    ref.read(editStateProvider.notifier).clearImage();
+  }
+
   void clearError() {
     if (state.errorMessage != null) {
       state = LoadedImageState(bundle: _activeBundle);

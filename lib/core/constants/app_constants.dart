@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 abstract final class AppConstants {
   static const String appName = 'Gryd';
   static const String appTagline = 'Offline-first reference grid studio';
-  static const String appVersion = '1.2.1';
+  static const String appVersion = '1.3.0';
   static const String authorName = 'Vishnu Vijay';
   static const String githubHandle = '@vishnu-v-m';
   static const String githubProfileUrl = 'https://github.com/vishnu-v-m';
