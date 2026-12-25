@@ -8,6 +8,9 @@ bool get isDesktopPlatform => false;
 bool get isMobilePlatform => false;
 bool get supportsBackgroundIsolate => false;
 
+Future<bool> fileExists(String path) async =>
+    ImageSourceStore.get(path) != null;
+
 Future<({Uint8List bytes, int byteSize, String fileName})> readHeaderBytes(
   String path, {
   int maxBytes = 128 * 1024,

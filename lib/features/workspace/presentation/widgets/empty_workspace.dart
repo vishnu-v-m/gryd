@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:gryd/core/constants/app_constants.dart';
 import 'package:gryd/core/theme/app_theme.dart';
 import 'package:gryd/core/utils/file_access_service.dart';
+import 'package:gryd/features/recent_files/domain/recent_file_entry.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Studio empty-state prompt inviting artists to open or drop a reference image.
@@ -12,11 +13,17 @@ class EmptyWorkspace extends StatelessWidget {
     required this.onOpenGallery,
     required this.onOpenFiles,
     this.isDraggingOver = false,
+    this.recentFiles = const [],
+    this.onOpenRecent,
+    this.onRemoveRecent,
   });
 
   final VoidCallback onOpenGallery;
   final VoidCallback onOpenFiles;
   final bool isDraggingOver;
+  final List<RecentFileEntry> recentFiles;
+  final ValueChanged<RecentFileEntry>? onOpenRecent;
+  final ValueChanged<RecentFileEntry>? onRemoveRecent;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +153,125 @@ class EmptyWorkspace extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
               ],
+              if (!kIsWeb && recentFiles.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                const Divider(height: 1),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.history_rounded,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Recent',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'Hold item to remove',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                for (final entry in recentFiles)
+                  _RecentFileTile(
+                    entry: entry,
+                    onTap: () => onOpenRecent?.call(entry),
+                    onLongPress: () => onRemoveRecent?.call(entry),
+                  ),
+              ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentFileTile extends StatelessWidget {
+  const _RecentFileTile({
+    required this.entry,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final RecentFileEntry entry;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  String get _subtitle {
+    final parts = <String>[];
+    if (entry.width != null && entry.height != null) {
+      parts.add('${entry.width} × ${entry.height}');
+    }
+    if (entry.format != null && entry.format!.isNotEmpty) {
+      parts.add(entry.format!);
+    }
+    return parts.isEmpty ? entry.path : '${parts.join(' · ')} · ${entry.path}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.image_outlined,
+                  size: 20,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
+                      Text(
+                        _subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),

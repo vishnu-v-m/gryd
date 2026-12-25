@@ -11,6 +11,8 @@ abstract final class PlatformFileIo {
   static bool get isMobile => impl.isMobilePlatform;
   static bool get supportsBackgroundIsolate => impl.supportsBackgroundIsolate;
 
+  static Future<bool> exists(String path) => impl.fileExists(path);
+
   static Future<({Uint8List bytes, int byteSize, String fileName})> readHeader(
     String path, {
     int maxBytes = 128 * 1024,

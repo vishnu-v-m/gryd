@@ -10,6 +10,8 @@ bool get isMobilePlatform => Platform.isAndroid || Platform.isIOS;
 
 bool get supportsBackgroundIsolate => true;
 
+Future<bool> fileExists(String path) => File(path).exists();
+
 Future<({Uint8List bytes, int byteSize, String fileName})> readHeaderBytes(
   String path, {
   int maxBytes = 128 * 1024,

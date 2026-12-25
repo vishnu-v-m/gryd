@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gryd/core/constants/app_constants.dart';
 import 'package:gryd/core/utils/file_access_service.dart';
+import 'package:gryd/core/utils/platform_file_io.dart';
 import 'package:gryd/features/crop_rotate/application/crop_settings_provider.dart';
 import 'package:gryd/features/crop_rotate/presentation/crop_rotate_controls.dart';
 import 'package:gryd/features/export/presentation/export_dialog.dart';
+import 'package:gryd/features/recent_files/application/recent_files_notifier.dart';
+import 'package:gryd/features/recent_files/domain/recent_file_entry.dart';
 import 'package:gryd/features/settings/presentation/settings_dialog.dart';
 import 'package:gryd/features/workspace/application/edit_state_notifier.dart';
 import 'package:gryd/features/workspace/application/loaded_image_notifier.dart';
@@ -60,6 +63,66 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     if (path != null && mounted) {
       await ref.read(loadedImageProvider.notifier).openFile(path);
       setState(() => _isCropMode = false);
+    }
+  }
+
+  Future<void> _openRecent(RecentFileEntry entry) async {
+    final exists = await PlatformFileIo.exists(entry.path);
+    if (!mounted) return;
+    if (exists) {
+      await ref.read(loadedImageProvider.notifier).openFile(entry.path);
+      if (mounted) {
+        setState(() => _isCropMode = false);
+      }
+      return;
+    }
+
+    final shouldRemove = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('File not found'),
+        content: Text(
+          '"${entry.fileName}" could not be found on this device. Would you like to remove it from Recent files?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (shouldRemove == true && mounted) {
+      ref.read(recentFilesProvider.notifier).removeByPath(entry.path);
+    }
+  }
+
+  Future<void> _confirmRemoveRecent(RecentFileEntry entry) async {
+    final shouldRemove = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove from recents?'),
+        content: Text(
+          'Remove "${entry.fileName}" from your recent files history?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (shouldRemove == true && mounted) {
+      ref.read(recentFilesProvider.notifier).removeByPath(entry.path);
     }
   }
 
@@ -254,6 +317,9 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
               onOpenGallery: _openGallery,
               onOpenFiles: _openFiles,
               isDraggingOver: _isDraggingOver,
+              recentFiles: ref.watch(recentFilesProvider),
+              onOpenRecent: _openRecent,
+              onRemoveRecent: _confirmRemoveRecent,
             )
           else
             CanvasViewport(

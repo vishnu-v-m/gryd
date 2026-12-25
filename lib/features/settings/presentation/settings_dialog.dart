@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gryd/core/constants/app_constants.dart';
+import 'package:gryd/features/recent_files/application/recent_files_notifier.dart';
 import 'package:gryd/features/settings/application/settings_notifier.dart';
 import 'package:gryd/features/settings/domain/app_settings.dart';
 import 'package:gryd/features/settings/presentation/about_dialog.dart';
@@ -22,6 +23,7 @@ class SettingsDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final recentFiles = ref.watch(recentFilesProvider);
     final currentGrid = ref.watch(editStateProvider).current.gridConfig;
     final scheme = Theme.of(context).colorScheme;
 
@@ -93,6 +95,25 @@ class SettingsDialog extends ConsumerWidget {
                 },
                 icon: const Icon(Icons.bookmark_border_rounded, size: 18),
                 label: const Text('Save Current Grid as Default'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: recentFiles.isEmpty
+                    ? null
+                    : () {
+                        ref.read(recentFilesProvider.notifier).clearAll();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Cleared recent files history.'),
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                label: Text(
+                  recentFiles.isEmpty
+                      ? 'Clear Recent Files'
+                      : 'Clear Recent Files (${recentFiles.length})',
+                ),
               ),
               const Divider(height: 24),
               Text(

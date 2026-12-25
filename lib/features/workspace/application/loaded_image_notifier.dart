@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gryd/core/image_engine/image_loader_service.dart';
+import 'package:gryd/features/recent_files/application/recent_files_notifier.dart';
+import 'package:gryd/features/recent_files/domain/recent_file_entry.dart';
 import 'package:gryd/features/workspace/application/edit_state_notifier.dart';
+import 'package:path/path.dart' as p;
 
 /// Holds the active decoded GPU preview texture and disposes it cleanly
 /// whenever a new image replaces it or the provider is disposed.
@@ -56,6 +59,17 @@ class LoadedImageNotifier extends Notifier<LoadedImageState> {
       ref.read(editStateProvider.notifier).loadNewImage(
             sourcePath: newBundle.sourcePath,
             metadata: newBundle.metadata,
+          );
+      ref.read(recentFilesProvider.notifier).addEntry(
+            RecentFileEntry(
+              path: newBundle.sourcePath,
+              fileName:
+                  newBundle.metadata.fileName ?? p.basename(newBundle.sourcePath),
+              width: newBundle.metadata.width,
+              height: newBundle.metadata.height,
+              format: newBundle.metadata.format,
+              openedAtMillis: DateTime.now().millisecondsSinceEpoch,
+            ),
           );
     } catch (e) {
       state = LoadedImageState(
