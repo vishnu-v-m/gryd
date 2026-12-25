@@ -135,6 +135,15 @@ jobs:
       - run: flutter pub get
       - name: Build macOS app
         run: flutter build macos --release
+      - name: Ad-hoc sign macOS app
+        run: |
+          codesign --force --deep --sign - \
+            "build/macos/Build/Products/Release/gryd.app"
+          codesign --force --sign - \
+            --entitlements "macos/Runner/Release.entitlements" \
+            "build/macos/Build/Products/Release/gryd.app"
+          codesign --verify --deep --strict --verbose=2 \
+            "build/macos/Build/Products/Release/gryd.app"
       - name: Package macOS app
         run: |
           ditto -c -k --sequesterRsrc --keepParent \
