@@ -2,7 +2,7 @@
 ; Compile with: "C:\Program Files\Inno Setup 7\ISCC.exe" windows\installer\gryd.iss
 
 #define MyAppName "Gryd"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppPublisher "Vishnu Vijay"
 #define MyAppURL "https://github.com/vishnu-v-m/gryd"
 #define MyAppSupportURL "https://github.com/vishnu-v-m/gryd/issues"

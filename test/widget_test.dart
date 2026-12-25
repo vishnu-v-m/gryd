@@ -30,7 +30,11 @@ void main() {
     expect(find.text('Dynamic Color'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
 
-    await tester.tap(find.text('${AppConstants.appName} v${AppConstants.appVersion}'));
+    final aboutTile =
+        find.text('${AppConstants.appName} v${AppConstants.appVersion}');
+    await tester.ensureVisible(aboutTile);
+    await tester.pumpAndSettle();
+    await tester.tap(aboutTile);
     await tester.pumpAndSettle();
 
     expect(find.text('https://github.com/vishnu-v-m'), findsOneWidget);
